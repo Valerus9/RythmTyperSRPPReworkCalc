@@ -4,8 +4,9 @@ let ingamehotfix = {
     pp: {
         calculate(scoreData) {
             const acc = scoreData.accuracy / 100;
-            let result = ingamehotfix.innerCalculate(scoreData).difficultyDensity;
-            result = Math.pow(result * 12.27, 1.02);        
+            let result = ingamehotfix.innerCalculate(scoreData).difficultyDensity; 
+            result = result / 560;
+            result = Math.pow(result, 1.02);       
             const judgmentSum = scoreData.judgmentCounts.perfect + scoreData.judgmentCounts.good + scoreData.judgmentCounts.ok + scoreData.judgmentCounts.miss
             if (judgmentSum > 0)
             {
@@ -29,10 +30,10 @@ let ingamehotfix = {
     sr: {
         calculate(scoreData) {
             let result = ingamehotfix.innerCalculate(scoreData).difficultyDensity;
-            if (result > 5) {
-                result = 5 * Math.pow(result / 5, 0.4);
-            }
-            return result;
+            //if (result > 5) {
+            //    result = 5 * Math.pow(result / 5, 0.4);
+            //}
+            return result / 13514;
         }
     },
     buildup: {
@@ -142,9 +143,6 @@ let ingamehotfix = {
         const drainTime = Math.max(sum, 1000);
 
         let typingSectionDifficulties = new Array(typingSections.length).fill(100);
-
-        const noteFewNerfLimit = 100;
-        const noteLotBuffLimit = 1000;
         const noteDefaultDiff = 1000;
 
         let noteDifficulties = [];
@@ -154,18 +152,8 @@ let ingamehotfix = {
 
         //Nerf/buff for basically having more notes based in the map
         for (let i = 0; i < notes.length; ++i) {
-            if (i <= noteFewNerfLimit) {
-                noteDifficulties.push(noteDefaultDiff * Math.pow((i + 1) / noteFewNerfLimit, 0.1));
-                noteMultiplierValues[0].push(Math.pow((i + 1) / noteFewNerfLimit, 0.1));
-            }
-            else if (i >= noteLotBuffLimit) {
-                noteDifficulties.push(noteDefaultDiff * Math.pow((i + 1) / noteLotBuffLimit, 0.05));
-                noteMultiplierValues[0].push(Math.pow((i + 1) / noteLotBuffLimit, 0.05));
-            }
-            else {
-                noteDifficulties.push(noteDefaultDiff);
-                noteMultiplierValues[0].push(1);
-            }
+            noteDifficulties.push(noteDefaultDiff);
+            noteMultiplierValues[0].push(1);
 
             noteBaseValuesForBuildUp.push(noteDefaultDiff);
             noteStartTimesForBuildUp.push(getStartTime(notes[i]))
@@ -222,16 +210,38 @@ let ingamehotfix = {
         }
 
         //Evaluate chords difficulty
+        let chordColumnPlacement = [];
+        let chordColumnTime = [];
         for (let i = 0; i < chords.length; ++i) {
             //Creating a 2d array for easier calculations of chord diffs
             let columnPlacement = new Array(10);
             for (let j = 0; j < columnPlacement.length; ++j) {
                 columnPlacement[j] = new Array(4).fill(-1);
             }
+            let min = Infinity;
+            let leftSideCounter = 0;
+            let rightSideCounter = 0;
             //Filling it up with notes id from chords
             for (let j = 0; j < chords[i].length; ++j) {
                 columnPlacement[getKeyboardColumn(notes[chords[i][j]])][getKeyboardRow(notes[chords[i][j]])] = chords[i][j];
+                if (getKeyboardColumn(notes[chords[i][j]]) < 5)
+                {
+                    leftSideCounter++;
+                }
+                else
+                {
+                    rightSideCounter++;
+                }
+                if (getStartTime(notes[chords[i][j]]) < min)
+                    min = getStartTime(notes[chords[i][j]]);
             }
+            chordColumnPlacement.push(columnPlacement);
+            chordColumnTime.push(min);            
+            let chordAmountBuff = 0.08 * Math.max(leftSideCounter, rightSideCounter);
+            if (chords[i].length < 4)
+                chordAmountBuff = Math.pow(chordAmountBuff, 1.8);
+            if (chords[i].length < 3)
+                chordAmountBuff = Math.pow(chordAmountBuff, 1.5);
             let chordDifficulty = 0.98;
             let lastColumnPos = -1;
             let lastMaxRowPos = -1;
@@ -265,7 +275,7 @@ let ingamehotfix = {
                         //but less than 4 due to two hands being able to separate
                         //the chord between themselves
                         if (Math.abs(lastColumnPos - j) <= 4 && (lastMinRowPos != k || lastMaxRowPos != k)) {
-                            chordDifficulty += 0.02 * (4 - Math.abs(lastColumnPos - j));
+                            chordDifficulty += chordAmountBuff * (4 - Math.abs(lastColumnPos - j));
                         }
                     }
                     if (k > lastMaxRowPos)
@@ -284,7 +294,7 @@ let ingamehotfix = {
                 //it needs to have insanely large numbers
                 if (chordDifficulty > 9)
                     chordDifficulty = Math.pow(chordDifficulty - 8, 0.01) + 8;
-                noteDifficulties[chords[i][j]] *= Math.max(chordDifficulty, 1);
+                //noteDifficulties[chords[i][j]] *= Math.max(chordDifficulty, 1);
                 noteMultiplierValues[1][chords[i][j]] = Math.max(chordDifficulty, 1);
             }
         }
@@ -346,11 +356,12 @@ let ingamehotfix = {
                             //as for why stackNotes amount needs to be included is
                             //to ensure that having more notes in the stack shouldn't
                             //majorly increase difficulty of stacks
-                            let stackBonus = 40 / stackNotes[k] + 1;
+                            let stackBonus = 20 / stackNotes[k] + 1;
+                            //let stackBonus = 40 / stackNotes[k] + 1;
                             //stackbonus above 3 should just slightly increase buff
                             if (stackBonus > 3)
                                 stackBonus = Math.pow(stackBonus - 2, 0.01) + 2;
-                            noteDifficulties[keyboardSortedIds[i][stackNotesIds[k]]] *= stackBonus;
+                            //noteDifficulties[keyboardSortedIds[i][stackNotesIds[k]]] *= stackBonus;
                             noteMultiplierValues[2][keyboardSortedIds[i][stackNotesIds[k]]] = stackBonus;
                         }
                         stackNotes = [];
@@ -410,7 +421,7 @@ let ingamehotfix = {
                 else if (calculatedDistanceFactor > 1) {
                     applyNerfToDistance = Math.pow(calculatedDistanceFactor - 1, appliedBuffDistance) + 1;
                 }
-                noteDifficulties[keyboardSortedIds[i][j]] *= applyNerfToDistance;
+                //noteDifficulties[keyboardSortedIds[i][j]] *= applyNerfToDistance;
                 noteMultiplierValues[3][keyboardSortedIds[i][j]] = applyNerfToDistance;
             }
         }
@@ -477,15 +488,38 @@ let ingamehotfix = {
         {
             let rollBuff = 1;
             let durationNerf = Math.pow(Math.min((PERFECTHITWINOWMS * 2)/rollDistance[i], 1), 0.58)
-            if (rollIndexes[i].length >= 3)
-                rollBuff = (1 + ((rollIndexes[i].length - 3)/25)) * durationNerf;
+            let minX = Infinity;
+            let minY = Infinity;
+            let maxX = -Infinity;
+            let maxY = -Infinity;
+            for (let j = 0; j < rollIndexes[i].length; ++j)
+            {
+                let tempX = getKeyboardColumn(notes[rollIndexes[i][j]])
+                let tempY = getKeyboardRow(notes[rollIndexes[i][j]])
+                if (tempX < minX)
+                    minX = tempX
+                if (tempX > maxX)
+                    maxX = tempX
+                if (tempY < minY)
+                    minY = tempY
+                if (tempY > maxY)
+                    maxY = tempY
+            }
+            let rollWidth = maxX - minX + 1;
+            let rollHeight = maxY - minY + 1;
+            if (rollIndexes[i].length >= 5)
+                rollBuff = (1 + ((rollIndexes[i].length - 3)/125)) * durationNerf;
+            else if (rollIndexes[i].length >= 3)
+                rollBuff = 1
             else
                 rollBuff = 0.6
             if (cornerCounter[i] > 0)
-                rollBuff *= (1 + cornerCounter[i] / 2.8) * durationNerf;
+                rollBuff *= (1 + cornerCounter[i] / 3.6) * durationNerf;
+            if (rollWidth < 3 && rollHeight < 3)
+                rollBuff *= 0.01;
             for (let j = 0; j < rollIndexes[i].length; ++j)
             {                
-                noteDifficulties[rollIndexes[i][j]] *= rollBuff;
+                //noteDifficulties[rollIndexes[i][j]] *= rollBuff;
             }
         }
 
@@ -514,24 +548,19 @@ let ingamehotfix = {
                 if (distance == 1 && selectedStartTime - previousEndTime < PERFECTHITWINOWMS * 4)
                 {
                     let roll2nerf = 0.75
-                    noteDifficulties[selectedNoteIndex] *= roll2nerf;
-                    noteDifficulties[previousNoteIndex] *= roll2nerf;
+                    //noteDifficulties[selectedNoteIndex] *= roll2nerf;
+                    //noteDifficulties[previousNoteIndex] *= roll2nerf;
                 }
             }
         }
 
         let odnerf = 1 / (Math.pow(Math.max(9 - overallDifficulty, 0), 1.5) / 100 + 1);
         let odbonus = Math.pow(Math.max(overallDifficulty - 6, 0), 2) / 100 + 1;
-        odbonus = odbonus * odnerf;
-        if (odbonus > 1)
-            odbonus = Math.pow(odbonus, 1.1);
+        odbonus = Math.pow(odbonus * odnerf,0.01);
 
-        const lengthBonusStart = 60000
-        const lengthBonusStrength = 400000;
-        let lengthBonus = Math.max(1, (drainTime - lengthBonusStart + lengthBonusStrength) / lengthBonusStrength);
-        if (drainTime < lengthBonusStart)
-            lengthBonus = Math.pow(drainTime / lengthBonusStart, 1.20) / (drainTime / lengthBonusStart);
         let objectDifficultySum = 0;
+        let weightedDifficultySum = [];
+        let lastTimeduration = -1;
         for (let i = 1; i < notes.length; ++i) {
             let selectedNoteIndex = i;
             let previousNoteIndex = i - 1;
@@ -552,28 +581,41 @@ let ingamehotfix = {
             let previousEndTime = getEndTime(notes[previousNoteIndex]);
             let selectedStartTime = getStartTime(notes[selectedNoteIndex]);
             if (selectedStartTime > previousEndTime)
-                timeDurationBonus = Math.min(Math.max(OBJECTTIMEDIFFERENCE / (selectedStartTime - previousEndTime + REWARDTIMEDIFFERENCE), 1.3), 1.5);
-            let heldNoteBonus = Math.pow(heldNoteCounts[selectedNoteIndex] + 1, 0.52 / Math.pow(chordBuffForNote[selectedNoteIndex], 2));
+                timeDurationBonus = OBJECTTIMEDIFFERENCE / (selectedStartTime - previousEndTime + REWARDTIMEDIFFERENCE);
+            let heldNoteBonus = Math.pow(heldNoteCounts[selectedNoteIndex] + 1, 0.52 / Math.pow(chordBuffForNote[selectedNoteIndex], 0.01));
 
-            if (timeDurationBonus > 2) {
-                timeDurationBonus = Math.pow(timeDurationBonus - 1, 0.1) + 1;
-            }
             let trueODBonus = odbonus;
             if (alreadyUsedForChord[selectedNoteIndex] && overallDifficulty > 9.8) {
                 trueODBonus = Math.pow(odbonus, 0.4);
             }
             noteMultiplierValues[4][selectedNoteIndex] = timeDurationBonus;
             noteMultiplierValues[5][selectedNoteIndex] = heldNoteBonus;
-            noteMultiplierValues[6][selectedNoteIndex] = lengthBonus;
             noteMultiplierValues[7][selectedNoteIndex] = trueODBonus;
-            objectDifficultySum += noteDifficulties[selectedNoteIndex] * timeDurationBonus * heldNoteBonus * lengthBonus * trueODBonus;
+            //if (lastStrain == -1)
+            //    lastStrain = noteDifficulties[selectedNoteIndex] * timeDurationBonus * heldNoteBonus * trueODBonus;
+            if (lastTimeduration == -1)
+            {
+                lastTimeduration = timeDurationBonus;
+            }
+            else
+            {
+                timeDurationBonus = lastTimeduration + 0.01 * (timeDurationBonus-lastTimeduration)
+                lastTimeduration = timeDurationBonus;
+            }
+            weightedDifficultySum.push(noteDifficulties[selectedNoteIndex] * timeDurationBonus);
+            //objectDifficultySum += noteDifficulties[selectedNoteIndex] * timeDurationBonus * heldNoteBonus * lengthBonus * trueODBonus;
         }
-        for (let i = 0; i < typingSectionDifficulties.length; ++i) {
-            let uniqueLetters = new Set(typingSections[i].text);
-            let letterLackNerf = Math.min((uniqueLetters.size / typingSections[i].text.length) + 0.5, 1);
-            objectDifficultySum += typingSectionDifficulties[i] * letterLackNerf * 7;
+        weightedDifficultySum = weightedDifficultySum.sort((a, b) => b - a);
+        for (let i = 0; i < weightedDifficultySum.length; ++i)
+        {
+            objectDifficultySum += weightedDifficultySum[i] * Math.pow(0.9,i);
         }
-        let difficultyDensity = objectDifficultySum / drainTime;
+        //for (let i = 0; i < typingSectionDifficulties.length; ++i) {
+        //    let uniqueLetters = new Set(typingSections[i].text);
+        //    let letterLackNerf = Math.min((uniqueLetters.size / typingSections[i].text.length) + 0.5, 1);
+        //    objectDifficultySum += typingSectionDifficulties[i] * letterLackNerf * 7 * Math.pow(0.9,i + weightedDifficultySum.length);
+        //}
+        let difficultyDensity = objectDifficultySum;
         let notecolors = [[94, 140, 105], [70, 235, 52], [8, 189, 131], [191, 224, 27], [212, 132, 47], [111, 78, 204], [128, 31, 135], [0, 247, 231], [28, 22, 186]];
         return {
             difficultyDensity: difficultyDensity, noteStartTimesForBuildUp: noteStartTimesForBuildUp, noteBaseValuesForBuildUp: noteBaseValuesForBuildUp,
